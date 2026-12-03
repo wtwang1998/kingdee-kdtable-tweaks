@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      width: 300px; margin: 0; padding: 14px 14px 12px;
+      font: 13px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      color: #1f2328; background: #fff;
+    }
+    h1 { font-size: 13px; margin: 0 0 2px; font-weight: 600; }
+    .sub { margin: 0 0 10px; font-size: 11.5px; color: #6b7280; }
+    .group {
+      margin: 10px 0 2px; font-size: 11px; font-weight: 600;
+      color: #4b5563; letter-spacing: .3px;
+    }
+    .row {
+      display: flex; align-items: flex-start; gap: 8px;
+      padding: 7px 0; border-top: 1px solid #f0f1f3;
+      cursor: pointer;
+    }
+    .row.indent { padding-left: 16px; }
+    .row input { margin: 3px 0 0; flex: none; }
+    .row .t { font-weight: 500; }
+    .row .d { display: block; font-size: 11.5px; color: #6b7280; }
+    .row.off .t { opacity: .55; }
+    .foot { margin-top: 10px; font-size: 11px; color: #8a9099; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <h1>苍穹表格增强</h1>
+  <p class="sub">*.kdgalaxy.com</p>
+
+  <label class="row">
+    <input type="checkbox" id="enabled" />
+    <span>
+      <span class="t">总开关</span>
+      <span class="d">关闭后本插件所有改动都不生效</span>
+    </span>
+  </label>
+
+  <label class="row" id="rowFloat">
+    <input type="checkbox" id="floatToolbar" />
+    <span>
+      <span class="t">「增行 / 删行」停靠在表格下方</span>
+      <span class="d">不用再滚回表格顶部去点</span>
+    </span>
+  </label>
+
+  <div class="group">列宽优化</div>
+
+  <label class="row indent" id="rowProject">
+    <input type="checkbox" id="widenProject" />
+    <span>
+      <span class="t">「项目」列 → 260px</span>
+      <span class="d">实测会让表格下方空出一块，默认关闭</span>
+    </span>
+  </label>
+
+  <label class="row indent" id="rowScene">
+    <input type="checkbox" id="widenScene" />
+    <span>
+      <span class="t">「工时场景」列 → 160px</span>
+      <span class="d">同上，默认关闭</span>
+    </span>
+  </label>
+
+  <label class="row indent" id="rowHours">
+    <input type="checkbox" id="widenHours" />
+    <span>
+      <span class="t">「汇报工时」列 → 72px</span>
+    </span>
+  </label>
+
+  <p class="foot">加宽会从「工作描述」扣回等量宽度，但实测仍可能让网格下方空出一块，所以默认只保留「汇报工时」这项（只减不增）。<br />改动即时生效，刷新页面后版式重算。</p>
+
+  <script src="popup.js"></script>
+</body>
+</html>

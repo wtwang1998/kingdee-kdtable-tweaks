@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>悬浮拉伸仿真台</title>
+<style>
+  body { margin: 0; padding: 16px 22px 60px; font: 13px/1.5 "Microsoft YaHei", system-ui, sans-serif; color: #1f2328; background: #f7f8fa; }
+  h2 { font-size: 14px; margin: 20px 0 8px; }
+  .hint { font-size: 12px; color: #6b7280; margin: 0 0 10px; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; margin-left: 6px; }
+  .badge.on { background: #dcfce7; color: #166534; }
+  .badge.off { background: #fee2e2; color: #991b1b; }
+
+  #probe {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 99999;
+    background: #0f172a; color: #e2e8f0; font: 12px/1.6 ui-monospace, Consolas, monospace;
+    padding: 8px 14px; white-space: pre-wrap; min-height: 20px;
+  }
+  #probe b { color: #93c5fd; }
+  #probe .warn { color: #fca5a5; font-weight: 700; }
+  #probe .ok { color: #86efac; font-weight: 700; }
+
+  table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 1100px; background: #fff; }
+  th, td { border: 1px solid #e5e7eb; padding: 6px 8px; height: 44px; vertical-align: top; text-align: left; font-size: 12px; }
+  th { background: #f3f6fb; font-weight: 600; }
+  td .c { max-height: 30px; overflow: hidden; line-height: 1.45; }
+
+  /* 机制 A：:hover 直接撑大单元格（模拟苍穹的自动拉伸） */
+  .mechA td { overflow: hidden; }
+  .mechA td:hover {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    position: relative;
+    z-index: 9;
+    background: #fff;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, .18);
+  }
+  .mechA td:hover .c { max-height: none; }
+
+  /* 机制 B 的浮层样式 */
+  .kdt-tooltip {
+    position: absolute; z-index: 9998; background: #fff; color: #1f2328;
+    border: 1px solid #c7d2fe; box-shadow: 0 8px 22px rgba(15, 23, 42, .18);
+    padding: 6px 8px; font-size: 12px; line-height: 1.5; max-width: 320px;
+  }
+  .col-sn { width: 48px; }
+  .col-proj { width: 320px; }
+</style>
+</head>
+<body>
+  <h1 style="font-size:15px;margin:0 0 4px">悬浮拉伸仿真台 <span id="badge" class="badge off">补丁未注入</span></h1>
+  <p class="hint">鼠标移到任意一格里；底部黑条会实时报告“有没有发生拉伸 / 有没有浮层”。加 <code>?fix=1</code> 注入补丁脚本。</p>
+
+  <h2>机制 A · :hover 撑大单元格</h2>
+  <table class="mechA" id="tableA">
+    <thead><tr><th class="col-sn">#</th><th>汇报人员</th><th class="col-proj">项目</th><th>工时场景</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>张三</td><td><div class="c">示例通用项目</div></td><td><div class="c">示例非项目工时</div></td></tr>
+      <tr><td>2</td><td>张三</td><td><div class="c">DEMO-CTO-2026-0001-示例项目-示例靶向治疗方案单臂回顾性前瞻性多中心验证研究</div></td><td><div class="c">示例工时场景甲</div></td></tr>
+      <tr><td>3</td><td>张三</td><td><div class="c">DEMO-CTO-2026-0002-示例企业-手术定位设备系统</div></td><td><div class="c">示例工时场景乙</div></td></tr>
+      <tr><td>4</td><td>张三</td><td><div class="c">DEMO-CTO-2026-0003-示例企业-放射治疗系统-临床研究</div></td><td><div class="c">示例工时场景丙</div></td></tr>
+      <tr><td>5</td><td>张三</td><td><div class="c">示例通用项目</div></td><td><div class="c">示例非项目工时</div></td></tr>
+    </tbody>
+  </table>
+
+  <h2>机制 B · 悬浮时往 body 挂浮层</h2>
+  <table class="mechB" id="tableB">
+    <thead><tr><th class="col-sn">#</th><th>汇报人员</th><th class="col-proj">项目</th><th>工时场景</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>张三</td><td data-tip="DEMO-CTO-2026-0001-示例项目-示例靶向治疗方案单臂回顾性前瞻性多中心验证研究"><div class="c">DEMO-CTO-2026-0001-示例项目-示例靶向治疗方案…</div></td><td><div class="c">示例工时场景甲</div></td></tr>
+      <tr><td>2</td><td>张三</td><td data-tip="DEMO-CTO-2026-0002-示例企业-手术定位设备系统"><div class="c">DEMO-CTO-2026-0002-示例企业-手术定位…</div></td><td><div class="c">示例工时场景乙</div></td></tr>
+      <tr><td>3</td><td>张三</td><td data-tip="DEMO-CTO-2026-0003-示例企业-放射治疗系统-临床研究"><div class="c">DEMO-CTO-2026-0003-示例企业-放射治疗系统-临床研究</div></td><td><div class="c">示例工时场景丙</div></td></tr>
+    </tbody>
+  </table>
+
+<div id="probe">等待悬停…</div>
+
+<script>
+  var fixOn = /(?:\?|&)fix=1/.test(location.search);
+  if (fixOn) {
+    var b = document.getElementById('badge');
+    b.className = 'badge on';
+    b.textContent = '补丁已注入';
+    var s = document.createElement('script');
+    s.src = '../src/content.js';
+    document.body.appendChild(s);
+  }
+
+  /* 机制 B：悬浮时把浮层挂到 body（模拟苍穹的悬浮预览） */
+  document.querySelectorAll('.mechB td[data-tip]').forEach(function (td) {
+    var tip = null;
+    td.addEventListener('mouseenter', function () {
+      if (tip) return;
+      var r = td.getBoundingClientRect();
+      tip = document.createElement('div');
+      tip.className = 'kdt-tooltip';
+      tip.textContent = td.getAttribute('data-tip');
+      tip.style.left = (r.left + scrollX + 4) + 'px';
+      tip.style.top = (r.top + scrollY + r.height + 2) + 'px';
+      document.body.appendChild(tip);
+    });
+    td.addEventListener('mouseleave', function () {
+      if (tip) { tip.remove(); tip = null; }
+    });
+  });
+
+  /* ---- 自测量：悬停后 900ms 内采样，报告峰值变化 ---- */
+  var probe = document.getElementById('probe');
+  var measuring = false;
+
+  function measure(cell, table) {
+    if (measuring) return;
+    measuring = true;
+    var h0 = cell.getBoundingClientRect().height;
+    var t0 = table.getBoundingClientRect().height;
+    var maxH = h0, maxT = t0, maxTips = 0, frames = 0;
+    var label = '#' + (cell.parentElement.rowIndex) + ' 行 · ' + (cell.cellIndex + 1) + ' 列';
+
+    (function loop() {
+      frames++;
+      var r = cell.getBoundingClientRect();
+      if (r.height > maxH) maxH = r.height;
+      var tr = table.getBoundingClientRect();
+      if (tr.height > maxT) maxT = tr.height;
+      var tips = document.querySelectorAll('.kdt-tooltip').length;
+      if (tips > maxTips) maxTips = tips;
+      if (frames < 55) requestAnimationFrame(loop);
+      else finish();
+    })();
+
+    function finish() {
+      var grew = Math.round(maxH - h0);
+      var tableGrew = Math.round(maxT - t0);
+      var out = '<b>' + label + '</b>  单元格高 ' + Math.round(h0) + ' → ' + Math.round(maxH);
+      if (grew > 2 || tableGrew > 2) out += '  <span class="warn">⚠ 发生了拉伸</span>';
+      else out += '  <span class="ok">✓ 尺寸未变</span>';
+      out += '   表格总高 +' + tableGrew;
+      out += '   浮层 ' + maxTips + ' 个';
+      out += maxTips > 0 ? '  <span class="warn">⚠ 浮层出现</span>' : '  <span class="ok">✓ 无浮层</span>';
+      out += '   [补丁 ' + (fixOn ? '已注入' : '未注入') + ']';
+      probe.innerHTML = out;
+      measuring = false;
+    }
+  }
+
+  [].forEach.call(document.querySelectorAll('table'), function (table) {
+    [].forEach.call(table.querySelectorAll('td'), function (td) {
+      td.addEventListener('pointerover', function () { measure(td, table); });
+    });
+  });
+</script>
+</body>
+</html>

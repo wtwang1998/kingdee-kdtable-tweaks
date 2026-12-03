@@ -1,0 +1,100 @@
+/* ------------------------------------------------------------------
+ * kdtable 悬停触发按钮「脱流」补丁  v4
+ * ------------------------------------------------------------------
+ * 目标（按用户确认的设计）：
+ *   1. 悬停才出现的按钮不再占用文字宽度 → 不再重排、行高不动
+ *   2. 一个单元格里可能有 1~2 个按钮 → 并排靠右，互不重叠
+ *   3. 按钮带白底浮起条，悬停时清晰可见；移开后按钮消失，文字完整可见
+ *   4. 只影响“确实含按钮”的单元格，绝不改动整列的定位上下文
+ *      （v3 的 `position: relative` 曾把冻结列的覆盖层算错，出现一条白竖带）
+ *
+ * 匹配收紧到 .kdfont 图标本体：v3 用 [class*="kd-hover-color"] 通配，
+ * 会误中类名里含该串的遮罩层，那正是白竖带的来源。
+ * ------------------------------------------------------------------ */
+
+/* 只给含按钮的单元格建立定位上下文（:has 收窄，避免冻结列错位） */
+.kd-table-cell:has(.kdfont.kd-hover-color),
+.kd-table-cell:has(.kdfont.kd-cq-trigger-icon) {
+  position: relative !important;
+}
+
+/* 按钮本体：脱流、贴右、垂直居中 */
+.kd-table-cell .kdfont.kd-hover-color,
+.kd-table-cell .kdfont.kd-cq-trigger-icon {
+  position: absolute !important;
+  top: 50% !important;
+  right: 4px !important;
+  transform: translateY(-50%) !important;
+  margin: 0 !important;
+  width: 18px !important;
+  height: 18px !important;
+  line-height: 18px !important;
+  text-align: center;
+  border-radius: 4px;
+  background: #fff !important;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, .14), 0 1px 3px rgba(15, 23, 42, .18);
+  z-index: 5 !important;
+  float: none !important;
+}
+
+/* 同一格里的第二个按钮往左让位，形成并排而非重叠 */
+.kd-table-cell .kdfont.kd-hover-color ~ .kdfont.kd-hover-color,
+.kd-table-cell .kdfont.kd-hover-color ~ .kdfont.kd-cq-trigger-icon,
+.kd-table-cell .kdfont.kd-cq-trigger-icon ~ .kdfont.kd-hover-color,
+.kd-table-cell .kdfont.kd-cq-trigger-icon ~ .kdfont.kd-cq-trigger-icon {
+  right: 26px !important;
+}
+
+/* 万一站点把图标做成了父子嵌套：内层不再重复定位，跟着外层走 */
+.kd-table-cell .kdfont.kd-hover-color .kdfont.kd-hover-color,
+.kd-table-cell .kdfont.kd-hover-color .kdfont.kd-cq-trigger-icon,
+.kd-table-cell .kdfont.kd-cq-trigger-icon .kdfont.kd-hover-color,
+.kd-table-cell .kdfont.kd-cq-trigger-icon .kdfont.kd-cq-trigger-icon {
+  position: static !important;
+  transform: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  width: auto !important;
+  height: auto !important;
+  top: auto !important;
+  right: auto !important;
+}
+
+/* ------------------------------------------------------------------
+ * 布局微调 1：「增行 / 删行」停靠在表格正下方、右对齐
+ * content.js 会把两个按钮克隆到 table 之后，原工具条隐藏。
+ * ------------------------------------------------------------------ */
+[data-kdhf-dock="1"] {
+  display: flex !important;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px 12px;
+  margin: 0;
+  clear: both;
+}
+
+[data-kdhf-dock="1"] > * {
+  cursor: pointer;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 12px !important;
+  margin: 0 !important;
+  border: 1px solid #d0d5dd !important;
+  border-radius: 4px !important;
+  background: #fff !important;
+  color: #1f2328 !important;
+  font-size: 12px !important;
+  line-height: 18px !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+/* ------------------------------------------------------------------
+ * 布局微调 2：「项目」列加宽（给下限，其余列交给原有自适应）
+ * ------------------------------------------------------------------ */
+th[data-kdhf-widen="1"] {
+  width: 260px !important;
+  min-width: 260px !important;
+}

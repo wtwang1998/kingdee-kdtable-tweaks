@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>verify</title>
+<style>
+  body { margin: 0; padding: 14px 18px; font: 12px/1.5 ui-monospace, Consolas, "Microsoft YaHei", monospace; background: #0f172a; color: #e2e8f0; }
+  h1 { font-size: 14px; margin: 0 0 10px; color: #93c5fd; }
+  /* 模拟金蝶 kdtable 的真实结构 */
+  #stage .kd-table-container { margin: 0 0 12px; }
+  #stage table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 420px; }
+  #stage th, #stage td { border: 1px solid #475569; padding: 5px 7px; height: 44px; font-size: 11px; color: #cbd5e1; text-align: left; vertical-align: top; }
+  #stage th { background: #1e293b; }
+  #stage td { overflow: hidden; }
+  #stage .kd-table-cell-text-container { max-height: 30px; overflow: hidden; }
+  #stage .kd-table-cell-text-container span { white-space: nowrap; }
+  /* 站点 :hover 的“撑大”：换行 + 放开高度 */
+  #stage .grow .kd-table-cell-text-container { max-height: none !important; overflow: visible !important; }
+  #stage .grow .kd-table-cell-text-container span { white-space: normal !important; }
+  /* 悬浮才出现的 16px 触发图标 */
+  #stage .kd-hover-color, #stage .kd-cq-trigger-icon { display: none; width: 16px; height: 16px; float: right; background: #38bdf8; border-radius: 3px; }
+  #stage .kd-cq-trigger-icon { background: #f472b6; }
+
+  #stage td.narrow { width: 120px; height: auto; overflow: visible; }
+  #stage .wrap { white-space: normal; line-height: 1.45; }
+
+  #out { white-space: pre-wrap; padding: 8px 10px; background: #020617; border: 1px solid #1e293b; border-radius: 6px; }
+  .ok { color: #86efac; }
+  .bad { color: #fca5a5; }
+  .dim { color: #94a3b8; }
+</style>
+</head>
+<body>
+  <h1 id="title">verify</h1>
+  <div id="stage"></div>
+  <div id="out">running…</div>
+
+<script>
+  window.__FIX_MODE__ = /fix=1/.test(location.search);
+  document.getElementById('title').textContent =
+    '回归测试 · 补丁' + (window.__FIX_MODE__ ? '已注入' : '未注入（对照组）');
+</script>
+<script>
+  if (window.__FIX_MODE__) {
+    // 让补丁读到“三项全开”的配置（回复真实使用场景）
+    window.chrome = window.chrome || {};
+    window.chrome.storage = {
+      sync: {
+        get: function (d, cb) { cb({ enabled: true, floatToolbar: true, widenProject: true, widenScene: true, widenHours: true }); },
+        set: function () {}
+      },
+      onChanged: { addListener: function () {} }
+    };
+    document.write('<link rel="stylesheet" href="../src/hover-fix.css?t=' + Date.now() + '">');
+    document.write('<script src="../src/content.js?v=' + Date.now() + '"><\/script>');
+  }
+</script>
+<script>
+(function () {
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var stage = document.getElementById('stage');
+  var out = document.getElementById('out');
+
+  var LONG = 'DEMO-CTO-2026-0001-示例项目-示例靶向治疗方案单臂回顾性前瞻性多中心验证研究';
+
+  function fire(el, type) {
+    el.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, composed: true,
+      pointerId: 1, pointerType: 'mouse', isPrimary: true
+    }));
+  }
+
+  function makeTable() {
+    var wrap = document.createElement('div');
+    wrap.className = 'kd-table-container';
+    var t = document.createElement('table');
+    t.className = 'kd-table';
+    var thead = document.createElement('thead');
+    thead.innerHTML = '<tr class="kd-table-header-row"><th class="kd-table-header-cell">#</th>' +
+                      '<th class="kd-table-header-cell">项目</th></tr>';
+    var tbody = document.createElement('tbody');
+    for (var i = 0; i < 3; i++) {
+      var tr = document.createElement('tr');
+      tr.className = 'kd-table-row';
+      var td1 = document.createElement('td');
+      td1.className = 'kd-table-cell';
+      td1.textContent = String(i + 1);
+      var td2 = document.createElement('td');
+      td2.className = 'kd-table-cell';
+      var box = document.createElement('div');
+      box.className = 'kd-table-cell-text-container';
+      var span = document.createElement('span');
+      span.textContent = i === 1 ? LONG : '示例通用项目';
+      var icon = document.createElement('div');
+      icon.className = 'kd-hover-color';
+      box.appendChild(span);
+      box.appendChild(icon);
+      td2.appendChild(box);
+      tr.appendChild(td1);
+      tr.appendChild(td2);
+      tbody.appendChild(tr);
+    }
+    t.appendChild(thead);
+    t.appendChild(tbody);
+    wrap.appendChild(t);
+    stage.appendChild(wrap);
+    return { wrap: wrap, table: t, tbody: tbody, td: tbody.rows[1].cells[1], span: tbody.rows[1].cells[1].querySelector('span'), icon: tbody.rows[1].cells[1].querySelector('.kd-hover-color') };
+  }
+
+  var R = [];
+  function rec(kind, name, base, got, ok, note) {
+    R.push({ kind: kind, name: name, base: base, got: got, ok: ok, note: note || '' });
+  }
+
+  /* A 效果项：类名触发换行撑高，必须被按住 */
+  function scA() {
+    var d = makeTable();
+    var h0 = 0;
+    return sleep(80).then(function () {
+      h0 = d.td.getBoundingClientRect().height;
+      fire(d.span, 'pointerover');
+      return sleep(90);
+    }).then(function () {
+      d.wrap.classList.add('grow');
+      return sleep(420);
+    }).then(function () {
+      var h1 = d.td.getBoundingClientRect().height;
+      rec('参考', 'A 换行撑高单元格（冻结关闭时不干预）', Math.round(h0) + 'px',
+          Math.round(h1) + 'px', true, 'v3 默认不冻结，这里只看不判');
+      d.wrap.classList.remove('grow');
+      fire(d.span, 'pointerout');
+      return sleep(80);
+    });
+  }
+
+  /* B 不误伤：tbody 高度是表格自己管的，站点的修改必须放行 */
+  function scB() {
+    var d = makeTable();
+    return sleep(80).then(function () {
+      fire(d.span, 'pointerover');
+      return sleep(90);
+    }).then(function () {
+      d.tbody.style.setProperty('height', '900px', 'important');
+      return sleep(320);
+    }).then(function () {
+      var h = parseFloat(getComputedStyle(d.tbody).height);
+      rec('不误伤', 'B tbody 高度改由站点决定', '900px', Math.round(h) + 'px',
+          Math.abs(h - 900) < 3, '被补丁改回就是抢权');
+      d.tbody.style.removeProperty('height');
+      fire(d.span, 'pointerout');
+      return sleep(80);
+    });
+  }
+
+  /* C 不误伤：悬浮才出现的 16px 图标必须能长出来 */
+  function scC() {
+    var d = makeTable();
+    return sleep(80).then(function () {
+      fire(d.span, 'pointerover');
+      return sleep(90);
+    }).then(function () {
+      d.icon.style.display = 'block';
+      return sleep(260);
+    }).then(function () {
+      var w = parseFloat(getComputedStyle(d.icon).width);
+      rec('不误伤', 'C 悬浮图标可正常出现', '16px', Math.round(w) + 'px',
+          Math.abs(w - 16) < 1, '被钉成 auto/0 就是废掉了按钮');
+      d.icon.style.display = '';
+      fire(d.span, 'pointerout');
+      return sleep(80);
+    });
+  }
+
+  /* D 不误伤：浮层屏蔽默认关闭，业务弹层不能被藏 */
+  function scD() {
+    var d = makeTable();
+    return sleep(80).then(function () {
+      fire(d.span, 'pointerover');
+      return sleep(90);
+    }).then(function () {
+      var r = d.td.getBoundingClientRect();
+      var tip = document.createElement('div');
+      tip.className = 'kd-table-cell-tooltip';
+      tip.textContent = '完整项目名称';
+      tip.style.cssText = 'position:absolute;width:260px;height:38px;background:#fff;color:#000;' +
+        'left:' + (r.left + scrollX + 2) + 'px;top:' + (r.top + scrollY + r.height + 2) + 'px;';
+      document.body.appendChild(tip);
+      return sleep(200).then(function () {
+        var disp = getComputedStyle(tip).display;
+        rec('不误伤', 'D 默认不藏浮层（防误伤弹窗）', 'visible', disp,
+            disp !== 'none');
+        tip.remove();
+        fire(d.span, 'pointerout');
+        return sleep(80);
+      });
+    });
+  }
+
+
+  /* E 效果项：悬停才出现的图标导致文字重排（真机同构） */
+  function scE() {
+    var wrap = document.createElement('div');
+    wrap.className = 'kd-table-container';
+    var t = document.createElement('table');
+    t.className = 'kd-table';
+    var tbody = document.createElement('tbody');
+    var tr = document.createElement('tr');
+    tr.className = 'kd-table-row';
+    var td = document.createElement('td');
+    td.className = 'kd-table-cell narrow';
+    var inner = document.createElement('div');
+    inner.className = 'kd-table-cell-text-container wrap';
+    var icon = document.createElement('div');
+    icon.className = 'kd-hover-color kdfont';
+    var span = document.createElement('span');
+    span.textContent = LONG;
+    inner.appendChild(icon);
+    inner.appendChild(span);
+    td.appendChild(inner);
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    t.appendChild(tbody);
+    wrap.appendChild(t);
+    stage.appendChild(wrap);
+
+    var h0 = 0;
+    return sleep(80).then(function () {
+      h0 = td.getBoundingClientRect().height;
+      fire(span, 'pointerover');
+      return sleep(90);
+    }).then(function () {
+      icon.style.display = 'block';          // 站点在悬停时把图标显示出来
+      return sleep(260);
+    }).then(function () {
+      var h1 = td.getBoundingClientRect().height;
+      rec('效果', 'E 悬停图标不再挤压文字', Math.round(h0) + 'px', Math.round(h1) + 'px',
+          Math.abs(h1 - h0) < 2, '图标占位 → 文字重排 → 变高');
+      icon.style.display = '';
+      fire(span, 'pointerout');
+      return sleep(80);
+    });
+  }
+
+
+  /* F 效果项：一个单元格里两个悬浮按钮，必须并排不重叠、静止不可见、不改变行高 */
+  function scF() {
+    var wrap = document.createElement('div');
+    wrap.className = 'kd-table-container';
+    var t = document.createElement('table');
+    t.className = 'kd-table';
+    var tbody = document.createElement('tbody');
+    var tr = document.createElement('tr');
+    tr.className = 'kd-table-row';
+    var td = document.createElement('td');
+    td.className = 'kd-table-cell narrow';
+    var inner = document.createElement('div');
+    inner.className = 'kd-table-cell-text-container wrap';
+    var span = document.createElement('span');
+    span.textContent = LONG;
+    var b1 = document.createElement('div');
+    b1.className = 'kd-hover-color kdfont';
+    var b2 = document.createElement('div');
+    b2.className = 'kd-cq-trigger-icon kdfont';
+    inner.appendChild(b1);
+    inner.appendChild(b2);
+    inner.appendChild(span);
+    td.appendChild(inner);
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    t.appendChild(tbody);
+    wrap.appendChild(t);
+    stage.appendChild(wrap);
+
+    var h0 = 0, hiddenAtRest = false;
+    return sleep(80).then(function () {
+      h0 = td.getBoundingClientRect().height;
+      hiddenAtRest = getComputedStyle(b1).display === 'none' && getComputedStyle(b2).display === 'none';
+      fire(span, 'pointerover');
+      return sleep(90);
+    }).then(function () {
+      b1.style.display = 'block';
+      b2.style.display = 'block';
+      return sleep(260);
+    }).then(function () {
+      var r1 = b1.getBoundingClientRect();
+      var r2 = b2.getBoundingClientRect();
+      var overlap = !(r1.right <= r2.left + 1 || r2.right <= r1.left + 1 ||
+                      r1.bottom <= r2.top + 1 || r2.bottom <= r1.top + 1);
+      var h1 = td.getBoundingClientRect().height;
+      var detail = '矩形 ' + Math.round(r1.left) + ',' + Math.round(r1.top) + ' / ' +
+                   Math.round(r2.left) + ',' + Math.round(r2.top) +
+                   (overlap ? ' 重叠' : ' 并排') +
+                   (hiddenAtRest ? '' : ' 静止时可见!');
+      window.__FDBG = 'F|' + (overlap ? 'OVL' : 'sep') + '|' + (hiddenAtRest ? 'hid' : 'VIS') +
+        '|h' + Math.round(h0) + '>' + Math.round(h1) +
+        '|r1 ' + Math.round(r1.left) + '-' + Math.round(r1.right) +
+        '|r2 ' + Math.round(r2.left) + '-' + Math.round(r2.right) +
+        '|d1 ' + getComputedStyle(b1).position + '|d2 ' + getComputedStyle(b2).position;
+      rec('效果', 'F 两个按钮并排不重叠', Math.round(h0) + 'px',
+          Math.round(h1) + 'px', !overlap && hiddenAtRest && Math.abs(h1 - h0) < 2, detail);
+      b1.style.display = '';
+      b2.style.display = '';
+      fire(span, 'pointerout');
+      return sleep(80);
+    });
+  }
+
+
+  /* G：增行/删行应停靠在「表格正下方、右对齐」，且点击仍然有效 */
+  function scG() {
+    var grid = document.createElement('div');
+    grid.className = 'kd-table-container';
+    var bar = document.createElement('div');
+    bar.className = 'uKGPaxuF _1dgLl0oE';
+    var bAdd = document.createElement('a');
+    bAdd.textContent = '增行';
+    var bDel = document.createElement('a');
+    bDel.textContent = '删行';
+    window.__CLICKS = 0;
+    bAdd.addEventListener('click', function () { window.__CLICKS++; });
+    bar.appendChild(bAdd); bar.appendChild(bDel);
+    grid.appendChild(bar);
+
+    var t = document.createElement('table');
+    t.className = 'kd-table';
+    t.style.cssText = 'width:420px;border-collapse:collapse';
+    t.innerHTML = '<tbody><tr><td class="kd-table-cell">1</td></tr></tbody>';
+    grid.appendChild(t);
+    stage.appendChild(grid);
+
+    return sleep(1600).then(function () {
+      var dock = grid.nextElementSibling;
+      var docked = !!(dock && /增行/.test(dock.textContent || ''));
+      var origHidden = getComputedStyle(bar).display === 'none';
+      var tr = t.getBoundingClientRect();
+      var gr = grid.getBoundingClientRect();
+      var dr = dock ? dock.getBoundingClientRect() : { top: 0, right: 0 };
+      var belowTable = dr.top >= tr.bottom - 4;
+      var rightAligned = Math.abs(dr.right - gr.right) <= 12;
+      if (dock) {
+        var btn = dock.querySelector('a,button,span,div');
+        if (btn) btn.click();
+      }
+      return sleep(60).then(function () {
+        rec('效果', 'G 增行/删行停靠在表格正下方', '表下·右对齐·可点',
+            (docked ? '已停靠' : '未停靠') + (origHidden ? '·原条已隐藏' : '·原条仍在') +
+            (belowTable ? '·在下方' : '·不在下方') + (rightAligned ? '·右对齐' : '·未对齐') +
+            '·点击' + window.__CLICKS,
+            docked && origHidden && belowTable && rightAligned && window.__CLICKS === 1);
+      });
+    });
+  }
+
+  /* H：项目列加宽，且站点事后把 col 宽度重置回去后仍能恢复 */
+  function scH() {
+    var wrap = document.createElement('div');
+    wrap.className = 'kd-table-container';
+    var t = document.createElement('table');
+    t.className = 'kd-table';
+    t.style.cssText = 'width:420px;table-layout:fixed;border-collapse:collapse';
+    var cg = document.createElement('colgroup');
+    cg.innerHTML = '<col style="width:60px"><col style="width:100px"><col style="width:260px">';
+    t.appendChild(cg);
+    var thead = document.createElement('thead');
+    thead.innerHTML = '<tr>' +
+      '<th class="kd-table-header-cell">编号</th>' +
+      '<th class="kd-table-header-cell"><span style="color:red">*</span>项目</th>' +
+      '<th class="kd-table-header-cell">描述</th></tr>';
+    var tbody = document.createElement('tbody');
+    tbody.innerHTML = '<tr><td class="kd-table-cell">1</td>' +
+      '<td class="kd-table-cell"><div class="kd-table-cell-text-container"><span>' +
+      'DEMO-CTO-2026-0002-示例企业-手术定位设备系统</span></div></td>' +
+      '<td class="kd-table-cell">x</td></tr>';
+    t.appendChild(thead); t.appendChild(tbody); wrap.appendChild(t);
+    stage.appendChild(wrap);
+    var col1 = cg.querySelectorAll('col')[1];
+
+    return sleep(300).then(function () {
+      // 模拟 kdtable 重渲染：把列宽顶回原值
+      col1.style.width = '100px';
+      return sleep(1600);
+    }).then(function () {
+      var th = t.querySelectorAll('th')[1];
+      var w = th.getBoundingClientRect().width;
+      var colW = col1.getBoundingClientRect().width;
+      rec('效果', 'H 项目列加宽并抗重渲染', '≥240px',
+          Math.round(w) + 'px (col ' + Math.round(colW) + ')', w >= 240);
+    });
+  }
+
+
+  /* G2：点「增行」后，即使站点把滚动归零（整表重建的典型表现），也应回到原来的滚动位置 */
+  function scG2() {
+    var wrap = document.createElement('div');
+    wrap.className = 'kd-table-container';
+    wrap.style.cssText = 'height:180px;width:420px;overflow:auto;border:1px solid #334155';
+    var bar = document.createElement('div');
+    var bAdd = document.createElement('a');
+    bAdd.textContent = '增行';
+    var bDel = document.createElement('a');
+    bDel.textContent = '删行';
+    bar.appendChild(bAdd); bar.appendChild(bDel);
+    wrap.appendChild(bar);
+
+    var t = document.createElement('table');
+    t.className = 'kd-table';
+    t.style.cssText = 'width:420px;border-collapse:collapse';
+    var thead = document.createElement('thead');
+    thead.innerHTML = '<tr><th class="kd-table-header-cell">#</th>' +
+      '<th class="kd-table-header-cell"><span style="color:red">*</span>项目</th></tr>';
+    var tbody = document.createElement('tbody');
+    for (var i = 0; i < 30; i++) {
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td class="kd-table-cell">' + (i + 1) + '</td>' +
+        '<td class="kd-table-cell">行内容 ' + (i + 1) + '</td>';
+      tbody.appendChild(tr);
+    }
+    t.appendChild(thead); t.appendChild(tbody); wrap.appendChild(t);
+    stage.appendChild(wrap);
+
+    // 模拟站点行为：追加一行后把滚动归零（整表重建）
+    bAdd.addEventListener('click', function () {
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td class="kd-table-cell">new</td><td class="kd-table-cell">新增行</td>';
+      tbody.appendChild(tr);
+      wrap.scrollTop = 0;
+    });
+
+    wrap.scrollTop = wrap.scrollHeight;
+
+    return sleep(1500).then(function () {
+      var before = wrap.scrollTop;
+      var dock = (wrap.nextElementSibling && wrap.nextElementSibling.hasAttribute &&
+                  wrap.nextElementSibling.hasAttribute('data-kdhf-dock'))
+        ? wrap.nextElementSibling : null;
+      var btn = dock ? dock.querySelector('a,button,span,div') : null;
+      if (btn) btn.click();
+      return sleep(500).then(function () {
+        var after = wrap.scrollTop;
+        var maxScroll = wrap.scrollHeight - wrap.clientHeight;
+        var added = tbody.rows.length === 31;
+        // 规格：加行后不能跳回顶部（保持原位置即可，不强制滚到新底部）
+        rec('效果', 'G2 增行后不跳回顶部', Math.round(before) + 'px',
+            Math.round(after) + 'px (max ' + Math.round(maxScroll) + ')',
+            added && after >= before - 6,
+            added ? '' : ('行数=' + tbody.rows.length + ' 停靠=' + (dock ? '有' : '无') +
+                          ' 按钮=' + (btn ? btn.tagName : 'null')));
+      });
+    });
+  }
+
+  /* H2：工时场景列也要加宽 */
+  function scH2() {
+    var wrap = document.createElement('div');
+    wrap.className = 'kd-table-container';
+    var t = document.createElement('table');
+    t.className = 'kd-table';
+    t.style.cssText = 'width:520px;table-layout:fixed;border-collapse:collapse';
+    var cg = document.createElement('colgroup');
+    cg.innerHTML = '<col style="width:60px"><col style="width:260px"><col style="width:80px"><col style="width:120px">';
+    t.appendChild(cg);
+    var thead = document.createElement('thead');
+    thead.innerHTML = '<tr>' +
+      '<th class="kd-table-header-cell">编号</th>' +
+      '<th class="kd-table-header-cell">项目</th>' +
+      '<th class="kd-table-header-cell"><span style="color:red">*</span>工时场景</th>' +
+      '<th class="kd-table-header-cell">工作描述</th></tr>';
+    var tbody = document.createElement('tbody');
+    tbody.innerHTML = '<tr><td class="kd-table-cell">1</td>' +
+      '<td class="kd-table-cell">x</td>' +
+      '<td class="kd-table-cell">示例工时场景丙</td>' +
+      '<td class="kd-table-cell">y</td></tr>';
+    t.appendChild(thead); t.appendChild(tbody); wrap.appendChild(t);
+    stage.appendChild(wrap);
+
+    return sleep(1500).then(function () {
+      var th = t.querySelectorAll('th')[2];
+      var w = th.getBoundingClientRect().width;
+      rec('效果', 'H2 工时场景列 = 160px', '150~190px', Math.round(w) + 'px',
+          w >= 150 && w <= 190);
+    });
+  }
+
+
+  /* G3：真机结构——工具条在网格上方的一块“头部”里，且没有 .kd-table-container 类 */
+  function scG3() {
+    var host = document.createElement('div');
+    host.className = 'congqing-form-abc';
+    var hdr = document.createElement('div');
+    hdr.className = 'uKGPaxuF';
+    var bAdd = document.createElement('span');
+    bAdd.textContent = '增行';
+    var bDel = document.createElement('span');
+    bDel.textContent = '删行';
+    window.__G3 = 0;
+    bAdd.addEventListener('click', function () { window.__G3++; });
+    hdr.appendChild(bAdd); hdr.appendChild(bDel);
+    host.appendChild(hdr);
+
+    var gbox = document.createElement('div');
+    gbox.className = 'gridview-x';
+    var t = document.createElement('table');
+    t.className = 'kd-table';
+    t.style.cssText = 'width:400px;border-collapse:collapse';
+    t.innerHTML = '<thead><tr><th class="kd-table-header-cell">#</th></tr></thead>' +
+                  '<tbody><tr><td class="kd-table-cell">1</td></tr></tbody>';
+    gbox.appendChild(t);
+    host.appendChild(gbox);
+    stage.appendChild(host);
+
+    return sleep(1500).then(function () {
+      var dock = (gbox.nextElementSibling && gbox.nextElementSibling.hasAttribute &&
+                  gbox.nextElementSibling.hasAttribute('data-kdhf-dock')) ? gbox.nextElementSibling : null;
+      var afterTable = false, hidden = false, clicked = 0;
+      if (dock) {
+        // 停靠条必须在表格之后
+        afterTable = (t.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+        var btn = dock.querySelector('span,a,button,div');
+        if (btn) { btn.click(); clicked = window.__G3; }
+      }
+      hidden = getComputedStyle(hdr).display === 'none';
+      rec('效果', 'G3 无容器类也能停靠到表格下方', '表后·原条隐藏·可点',
+          (dock ? '有停靠条' : '无停靠条') + (afterTable ? '·在表后' : '·不在表后') +
+          (hidden ? '·原条已隐藏' : '·原条仍在') + '·点击' + clicked,
+          !!dock && afterTable && hidden && clicked === 1);
+    });
+  }
+
+  /* H3：汇报工时列应收窄到刚好容纳列名 */
+  function scH3() {
+    var wrap = document.createElement('div');
+    wrap.className = 'kd-table-container';
+    var t = document.createElement('table');
+    t.className = 'kd-table';
+    t.style.cssText = 'width:560px;table-layout:fixed;border-collapse:collapse';
+    var cg = document.createElement('colgroup');
+    cg.innerHTML = '<col style="width:60px"><col style="width:200px"><col style="width:200px"><col style="width:100px">';
+    t.appendChild(cg);
+    var thead = document.createElement('thead');
+    thead.innerHTML = '<tr>' +
+      '<th class="kd-table-header-cell">编号</th>' +
+      '<th class="kd-table-header-cell">项目</th>' +
+      '<th class="kd-table-header-cell">工时场景</th>' +
+      '<th class="kd-table-header-cell"><span style="color:red">*</span>汇报工时</th></tr>';
+    var tbody = document.createElement('tbody');
+    tbody.innerHTML = '<tr><td class="kd-table-cell">1</td><td class="kd-table-cell">x</td>' +
+      '<td class="kd-table-cell">y</td><td class="kd-table-cell">2.00</td></tr>';
+    t.appendChild(thead); t.appendChild(tbody); wrap.appendChild(t);
+    stage.appendChild(wrap);
+
+    return sleep(1500).then(function () {
+      var th = t.querySelectorAll('th')[3];
+      var w = th.getBoundingClientRect().width;
+      rec('效果', 'H3 汇报工时列收窄到 ≤90px', '≤90px', Math.round(w) + 'px', w <= 90);
+    });
+  }
+
+
+  /* G4：反复扫描也不能克隆出多份按钮 */
+  function scG4() {
+    var host = document.createElement('div');
+    host.className = 'kd-table-container';
+    var bar = document.createElement('div');
+    var a1 = document.createElement('a'); a1.textContent = '增行';
+    var a2 = document.createElement('a'); a2.textContent = '删行';
+    bar.appendChild(a1); bar.appendChild(a2);
+    host.appendChild(bar);
+    var t = document.createElement('table');
+    t.className = 'kd-table';
+    t.style.cssText = 'width:400px;border-collapse:collapse';
+    t.innerHTML = '<thead><tr><th class="kd-table-header-cell">#</th></tr></thead>' +
+                  '<tbody><tr><td class="kd-table-cell">1</td></tr></tbody>';
+    host.appendChild(t);
+    stage.appendChild(host);
+    window.__G4HOST = host;
+    window.__G4TABLE = t;
+
+    return sleep(1500)
+      .then(function () { return sleep(1500); })
+      .then(function () {
+        var docks = 0, buttons = 0;
+        // 只数紧跟在本网格之后的停靠条（页面上其它网格的停靠条不算）
+        var first = null, node = host.nextElementSibling;
+        while (node) {
+          if (node.hasAttribute && node.hasAttribute('data-kdhf-dock')) {
+            docks++;
+            if (!first) first = node;
+          }
+          node = node.nextElementSibling;
+        }
+        if (first) {
+          var all = first.querySelectorAll('a,button,span');
+          for (var k = 0; k < all.length; k++) {
+            var txt = (all[k].textContent || '').replace(/\s+/g, '');
+            if (txt === '增行' || txt === '删行') buttons++;
+          }
+        }
+        rec('不误伤', 'G4 反复扫描不产生重复按钮', '1 条·2 个按钮',
+            docks + ' 条/' + buttons + ' 个按钮', docks === 1 && buttons === 2);
+      });
+  }
+
+
+  /* H4：加宽必须等宽置换——从「工作描述」扣，表格总宽不增加 */
+  function scH4() {
+    var wrap = document.createElement('div');
+    wrap.className = 'kd-table-container';
+    var t = document.createElement('table');
+    t.className = 'kd-table';
+    t.style.cssText = 'width:640px;table-layout:fixed;border-collapse:collapse';
+    var cg = document.createElement('colgroup');
+    cg.innerHTML = '<col style="width:60px"><col style="width:100px"><col style="width:80px">' +
+                   '<col style="width:100px"><col style="width:300px">';
+    t.appendChild(cg);
+    var thead = document.createElement('thead');
+    thead.innerHTML = '<tr>' +
+      '<th class="kd-table-header-cell">编号</th>' +
+      '<th class="kd-table-header-cell"><span style="color:red">*</span>项目</th>' +
+      '<th class="kd-table-header-cell"><span style="color:red">*</span>工时场景</th>' +
+      '<th class="kd-table-header-cell"><span style="color:red">*</span>汇报工时</th>' +
+      '<th class="kd-table-header-cell">工作描述</th></tr>';
+    var tbody = document.createElement('tbody');
+    tbody.innerHTML = '<tr><td class="kd-table-cell">1</td><td class="kd-table-cell">x</td>' +
+      '<td class="kd-table-cell">y</td><td class="kd-table-cell">2.00</td>' +
+      '<td class="kd-table-cell">z</td></tr>';
+    t.appendChild(thead); t.appendChild(tbody); wrap.appendChild(t);
+    stage.appendChild(wrap);
+    var cols = cg.querySelectorAll('col');
+
+    return sleep(1600).then(function () {
+      var sum = 0;
+      for (var i = 0; i < cols.length; i++) sum += cols[i].getBoundingClientRect().width;
+      var projW = t.querySelectorAll('th')[1].getBoundingClientRect().width;
+      rec('效果', 'H4 加宽后表格总宽不增加', '≤642px',
+          Math.round(sum) + 'px（项目 ' + Math.round(projW) + 'px）',
+          sum <= 642 && projW >= 240);
+    });
+  }
+
+  function render() {
+    var lines = [], pass = 0;
+    lines.push('模式：' + (window.__FIX_MODE__ ? '补丁已注入' : '未注入（对照组）'));
+    lines.push('──────────────────────────────────────────────');
+    R.forEach(function (r) {
+      if (r.kind !== '参考' && r.ok) pass++;
+      lines.push((r.ok ? 'PASS ' : 'FAIL ') + '[' + r.kind + '] ' + r.name);
+      lines.push('      期望=' + r.base + '   实测=' + r.got + (r.note ? '   ' + r.note : ''));
+    });
+    lines.push('──────────────────────────────────────────────');
+    var effect = R.filter(function (r) { return r.kind === '效果'; });
+    var safe = R.filter(function (r) { return r.kind === '不误伤'; });
+    lines.push('效果项 ' + effect.filter(function (r) { return r.ok; }).length + '/' + effect.length +
+               '   不误伤项 ' + safe.filter(function (r) { return r.ok; }).length + '/' + safe.length +
+               '   合计 ' + pass + '/' + (R.length - R.filter(function (r) { return r.kind === '参考'; }).length));
+    if (window.__FDBG) lines.push('DBG ' + window.__FDBG);
+    out.innerHTML = lines.join('\n')
+      .replace(/\bPASS\b/g, '<span class="ok">PASS</span>')
+      .replace(/\bFAIL\b/g, '<span class="bad">FAIL</span>');
+    var fails = R.filter(function (r) { return !r.ok && r.kind !== '参考'; })
+                 .map(function (r) { return r.name.slice(0, 8); }).join('|');
+    document.title = 'verify-' + (window.__FIX_MODE__ ? 'fix' : 'control') + ' ' + pass + '/' + R.length +
+      ' FAIL[' + fails + ']' +
+      ' ' + (window.__FDBG || '');
+  }
+
+  setTimeout(function () {
+    scA().then(scB).then(scC).then(scD).then(scE).then(scF).then(scG).then(scH).then(scG2).then(scH2).then(scG3).then(scH3).then(scG4).then(scH4).then(render).catch(function (e) {
+      out.textContent = 'harness error: ' + e;
+    });
+  }, 350);
+})();
+</script>
+</body>
+</html>
